@@ -1,0 +1,23 @@
+{
+  "name": "@doghostzero/cc-meter",
+  "version": "2.2.14",
+  "description": "Claude Code status-line meter: thinking effort, output speed (tokens/s), prompt-cache hit rate, cost, DeepSeek balance, and context-window breakdown",
+  "type": "module",
+  "license": "MIT",
+  "author": "Doghost-Zero",
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "statusline",
+    "status-meter",
+    "tokens",
+    "prompt-cache",
+    "deepseek"
+  ],
+  "files": [
+    ".claude-plugin/plugin.json",
+    "hooks/hooks.json",
+    "hooks/register.tsx",
+    "types/index.d.ts"
+  ]
+}
