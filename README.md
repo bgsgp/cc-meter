@@ -22,7 +22,7 @@ It draws three rows under the prompt:
 Install from npm into your plugins directory:
 
 ```bash
-npm install cc-meter
+npm install @doghostzero/cc-meter
 ```
 
 Then load the package folder via `CLAUDE_CODE_PLUGIN_DIRS`, or point the directory loader at the directory containing `.claude-plugin/plugin.json`.
