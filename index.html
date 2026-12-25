@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cc-meter · Claude Code 状态栏计量插件</title>
+<meta name="description" content="cc-meter — 为 Claude Code 状态栏显示思考强度、输出速度、缓存命中率、费用、余额与上下文占用。">
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #111621;
+    --border: #1e2636;
+    --text: #e6e9ef;
+    --muted: #8b93a7;
+    --cyan: #22d3ee;
+    --green: #22c55e;
+    --blue: #3b82f6;
+    --yellow: #eab308;
+    --red: #ef4444;
+    --violet: #af87ff;
+    --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 50% -10%, #16233a 0%, var(--bg) 55%) fixed;
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.7;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+  header { padding: 72px 0 24px; text-align: center; }
+  .badge {
+    display: inline-block; font-family: var(--mono); font-size: 12px;
+    color: var(--muted); border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 14px; margin-bottom: 20px; background: rgba(17,22,33,.7);
+  }
+  h1 {
+    font-family: var(--mono); font-size: clamp(40px, 7vw, 64px);
+    margin: 0 0 12px; letter-spacing: -1px;
+    background: linear-gradient(90deg, #48dbfb, var(--violet), #ec4899);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { color: var(--muted); font-size: 18px; margin: 0 auto 28px; max-width: 620px; }
+  .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    font-family: var(--mono); font-size: 14px; padding: 10px 20px; border-radius: 10px;
+    border: 1px solid var(--border); color: var(--text); background: var(--panel);
+    transition: border-color .15s, transform .15s;
+  }
+  .btn:hover { text-decoration: none; border-color: var(--cyan); transform: translateY(-1px); }
+  .btn.primary { background: linear-gradient(135deg, #0e7490, #6d28d9); border-color: transparent; }
+
+  /* Terminal / status-line preview */
+  .term {
+    margin: 44px 0 0; background: #0d1117; border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; box-shadow: 0 24px 80px rgba(0,0,0,.45);
+    text-align: left; font-family: var(--mono); font-size: 13px;
+  }
+  .term-bar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    background: #161b22; border-bottom: 1px solid var(--border);
+    color: var(--muted); font-size: 12px;
+  }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+  .term-body { padding: 16px 16px 14px; overflow-x: auto; white-space: pre; }
+  .muted { color: var(--muted); }
+  .cyan { color: var(--cyan); } .g { color: var(--green); } .b { color: var(--blue); }
+  .yl { color: var(--yellow); } .rd { color: var(--red); } .vi { color: var(--violet); }
+  .seg-system { color: #5b6ee1; } .seg-user { color: #22c55e; } .seg-skill { color: #f59e0b; }
+  .seg-think { color: #8b5cf6; } .seg-tool { color: #fbbf24; } .seg-inject { color: #a855f7; }
+  .seg-call { color: #14b8a6; } .seg-reply { color: #ec4899; }
+
+  section { padding: 64px 0 8px; }
+  h2 { font-family: var(--mono); font-size: 24px; margin: 0 0 20px; }
+  h2::before { content: "// "; color: var(--cyan); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 16px; font-family: var(--mono); }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 8px; }
+  .table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+
+  pre {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 18px; overflow-x: auto; font-family: var(--mono); font-size: 13px;
+    margin: 0 0 12px;
+  }
+  code { font-family: var(--mono); }
+  :not(pre) > code { background: #1a2130; padding: 2px 6px; border-radius: 5px; font-size: 13px; }
+
+  ol.steps { padding-left: 20px; margin: 0; color: var(--muted); font-size: 14px; }
+  ol.steps li { margin-bottom: 6px; }
+  ol.steps strong { color: var(--text); font-weight: 600; }
+
+  footer {
+    margin-top: 72px; padding: 28px 0 40px; border-top: 1px solid var(--border);
+    color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  @media (max-width: 640px) { .term-body { font-size: 11px; } header { padding-top: 48px; } }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="badge">Claude Code · function-hooks plugin · v2.2.14</div>
+  <h1>cc-meter</h1>
+  <p class="tagline">
+    在你的 Claude Code 提示符下方常驻一条<strong>实时计量状态栏</strong>：思考强度、输出速度、缓存命中率、费用、DeepSeek 余额，以及上下文窗口占用分解。
+  </p>
+  <div class="actions">
+    <a class="btn primary" href="https://www.npmjs.com/package/@doghostzero/cc-meter">npm · @doghostzero/cc-meter</a>
+    <a class="btn" href="https://github.com/bgsgp/cc-meter">GitHub 仓库</a>
+    <a class="btn" href="#install">快速安装</a>
+  </div>
+
+  <div class="term" aria-label="状态栏预览">
+    <div class="term-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>claude — status-meter 预览</span></div>
+    <div class="term-body"><span class="cyan">deepseek-flash[1m]</span> <span class="muted">· 思考强度</span> <span class="vi">high</span> <span class="muted">· 输出</span> <span class="g">42</span> <span class="muted">token/s · 缓存命中</span> <span class="g">97.82%</span> <span class="muted">· 费用</span> <span class="cyan">≈¥0.0032</span> <span class="muted">· 余额</span> <span class="cyan">¥12.82</span> <span class="muted">· 累计 1.25M token</span>
+<span class="seg-system">████████████</span><span class="seg-user">█████</span><span class="seg-skill">█</span><span class="seg-tool">██</span><span class="seg-inject">██</span><span class="seg-call">▌</span><span class="seg-reply">█████</span><span class="muted">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span> <span class="muted">1.85%</span>
+<span class="seg-system">■</span> <span class="muted">系统提示词 ·</span> <span class="seg-user">■</span> <span class="muted">用户消息 ·</span> <span class="seg-skill">■</span> <span class="muted">技能注入 ·</span> <span class="seg-think">■</span> <span class="muted">模型思考 ·</span> <span class="seg-tool">■</span> <span class="muted">工具定义 ·</span> <span class="seg-inject">■</span> <span class="muted">注入内容 ·</span> <span class="seg-call">■</span> <span class="muted">工具调用 ·</span> <span class="seg-reply">■</span> <span class="muted">模型回复</span></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="features">
+    <h2>功能</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>思考强度</h3>
+        <p>每一档独立配色；<code>xhigh</code> 与 <code>max</code> 带有流动动画。跟随 <code>/effort</code> 与 <code>CLAUDE_EFFORT</code> 实时变化。</p>
+      </div>
+      <div class="card">
+        <h3>输出速度 token/s</h3>
+        <p>只统计解码阶段：首 token → 最终回复，排除首字等待与工具耗时；固定绿色显示。</p>
+      </div>
+      <div class="card">
+        <h3>缓存命中率</h3>
+        <p>四档颜色一眼识别健康度：≥97.5% 绿、95% 蓝、92% 黄，低于 92% 红。</p>
+      </div>
+      <div class="card">
+        <h3>费用估算</h3>
+        <p>按 DeepSeek 官方人民币价目表逐轮累加，自动区分北京时间工作日峰谷时段；无价目表的模型显示 <code>—</code>。</p>
+      </div>
+      <div class="card">
+        <h3>钱包余额</h3>
+        <p>每轮结束后查询 DeepSeek 余额接口，读取环境中的 <code>DEEPSEEK_API_KEY</code>（或 <code>ANTHROPIC_AUTH_TOKEN</code>）。</p>
+      </div>
+      <div class="card">
+        <h3>上下文占用条</h3>
+        <p>把 <code>/context</code> 的用量分解折叠成一条彩色进度条：系统提示词、用户消息、技能、工具定义、注入、工具调用与回复一目了然。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="colors">
+    <h2>颜色档位</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>指标</th><th>条件</th><th>颜色</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="4">缓存命中率</td><td>≥ 97.5%</td><td><span class="swatch" style="background:#22c55e"></span>绿 #22c55e</td></tr>
+          <tr><td>95% – 97.5%</td><td><span class="swatch" style="background:#3b82f6"></span>蓝 #3b82f6</td></tr>
+          <tr><td>92% – 95%</td><td><span class="swatch" style="background:#eab308"></span>黄 #eab308</td></tr>
+          <tr><td>&lt; 92%</td><td><span class="swatch" style="background:#ef4444"></span>红 #ef4444</td></tr>
+          <tr><td>输出速度</td><td>全部数值</td><td><span class="swatch" style="background:#22c55e"></span>绿 #22c55e（无分级）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>安装</h2>
+    <pre><code>npm install @doghostzero/cc-meter</code></pre>
+    <ol class="steps">
+      <li>把安装后的包目录加入 <code>CLAUDE_CODE_PLUGIN_DIRS</code>，或让插件加载器指向包含 <code>.claude-plugin/plugin.json</code> 的目录。</li>
+      <li>余额显示需要环境中存在 <code>DEEPSEEK_API_KEY</code>（值为 <code>PROXY_MANAGED</code> 时跳过）。</li>
+      <li>费用估算仅对内置价目表中的 DeepSeek 模型生效。</li>
+    </ol>
+  </section>
+
+  <section id="structure">
+    <h2>包结构</h2>
+    <pre><code>cc-meter/
+├── .claude-plugin/plugin.json   # 插件清单
+├── hooks/hooks.json             # 模块入口
+├── hooks/register.tsx           # 状态栏与计数逻辑（register.tsx）
+├── types/index.d.ts             # 插件状态类型声明
+├── index.html                   # 本页面
+├── README.md
+└── LICENSE                      # MIT</code></pre>
+  </section>
+
+  <footer>
+    <span>MIT © 2026 Doghost-Zero</span>
+    <span><a href="https://github.com/bgsgp/cc-meter">github.com/bgsgp/cc-meter</a></span>
+  </footer>
+</main>
+</body>
+</html>
