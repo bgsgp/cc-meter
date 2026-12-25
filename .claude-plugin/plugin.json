@@ -1,6 +1,6 @@
 {
   "name": "status-meter",
-  "version": "2.2.15",
+  "version": "2.2.16",
   "description": "Bottom line meter: thinking effort, output speed (tokens/s), prompt-cache hit rate",
   "types": "./types/index.d.ts"
 }

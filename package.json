@@ -1,10 +1,18 @@
 {
   "name": "@doghostzero/cc-meter",
-  "version": "2.2.15",
+  "version": "2.2.16",
   "description": "Claude Code status-line meter: thinking effort, output speed (tokens/s), prompt-cache hit rate, cost, DeepSeek balance, and context-window breakdown",
   "type": "module",
   "license": "MIT",
   "author": "Doghost-Zero",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgsgp/cc-meter.git"
+  },
+  "homepage": "https://bgsgp.github.io/cc-meter/",
+  "bugs": {
+    "url": "https://github.com/bgsgp/cc-meter/issues"
+  },
   "keywords": [
     "claude-code",
     "claude-code-plugin",
