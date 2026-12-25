@@ -117,7 +117,7 @@
 <body>
 
 <header class="wrap">
-  <div class="badge">Claude Code · function-hooks plugin · v2.2.14</div>
+  <div class="badge">Claude Code · function-hooks plugin · v2.2.15</div>
   <h1>cc-meter</h1>
   <p class="tagline">
     在你的 Claude Code 提示符下方常驻一条<strong>实时计量状态栏</strong>：思考强度、输出速度、缓存命中率、费用、DeepSeek 余额，以及上下文窗口占用分解。
@@ -147,7 +147,7 @@
       </div>
       <div class="card">
         <h3>输出速度 token/s</h3>
-        <p>只统计解码阶段：首 token → 最终回复，排除首字等待与工具耗时；固定绿色显示。</p>
+        <p>只统计解码阶段：首 token → 最终回复，排除首字等待与工具耗时。四档配色：&lt;190 红、190–230 黄、230–310 蓝、310+ 绿；子代理运行时附带黄色子代理速度。</p>
       </div>
       <div class="card">
         <h3>缓存命中率</h3>
@@ -178,7 +178,10 @@
           <tr><td>95% – 97.5%</td><td><span class="swatch" style="background:#3b82f6"></span>蓝 #3b82f6</td></tr>
           <tr><td>92% – 95%</td><td><span class="swatch" style="background:#eab308"></span>黄 #eab308</td></tr>
           <tr><td>&lt; 92%</td><td><span class="swatch" style="background:#ef4444"></span>红 #ef4444</td></tr>
-          <tr><td>输出速度</td><td>全部数值</td><td><span class="swatch" style="background:#22c55e"></span>绿 #22c55e（无分级）</td></tr>
+          <tr><td rowspan="4">输出速度</td><td>≥ 310</td><td><span class="swatch" style="background:#22c55e"></span>绿 #22c55e</td></tr>
+          <tr><td>230 – 310</td><td><span class="swatch" style="background:#3b82f6"></span>蓝 #3b82f6</td></tr>
+          <tr><td>190 – 230</td><td><span class="swatch" style="background:#eab308"></span>黄 #eab308</td></tr>
+          <tr><td>&lt; 190</td><td><span class="swatch" style="background:#ef4444"></span>红 #ef4444</td></tr>
         </tbody>
       </table>
     </div>

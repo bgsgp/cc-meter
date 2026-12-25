@@ -11,6 +11,11 @@ import type { Balance, ContextMeter, Meter } from '../types'
 const metrics = atom({ plugin: 'status-meter', key: 'metrics' } as const, null, {
   shape: 'meter-4',
 })
+const submetrics = atom(
+  { plugin: 'status-meter', key: 'submetrics' } as const,
+  null,
+  { shape: 'sub-meter-3' },
+)
 const balance = atom({ plugin: 'status-meter', key: 'balance' } as const, null)
 const tick = atom({ plugin: 'status-meter', key: 'tick' } as const, 0)
 
@@ -32,6 +37,7 @@ function isEffortLevel(value: string): boolean {
     /^\d+$/.test(value)
   )
 }
+const agents = atom({ plugin: 'status-meter', key: 'agents' } as const, [])
 const context = atom({ plugin: 'status-meter', key: 'context' } as const, null, {
   shape: 'context-2',
 })
@@ -151,6 +157,15 @@ const RAINBOW = [
   '#5f6cff',
   '#c56cf0',
 ]
+
+/** Output speed grades: <190 red, 190–230 yellow, 230–310 blue, 310+ green. */
+function speedColor(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return 'gray'
+  if (value < 190) return '#ef4444'
+  if (value < 230) return '#eab308'
+  if (value < 310) return '#3b82f6'
+  return '#22c55e'
+}
 
 /** 97.5+ green, 95–97.5 blue, 92–95 yellow, below red. */
 function cacheHitColor(rate: number | null): string {
@@ -409,6 +424,18 @@ export const register: Register = on => {
     return result
   })
 
+  // Track which subagent loops are running, so their speed shows only then.
+  on('turn.start', async ($, e, next) => {
+    const agentId = e.agentId
+    if (agentId !== undefined) {
+      await update($, agents, list =>
+        list.includes(agentId) ? list : [...list, agentId],
+      )
+    }
+
+    return next(e)
+  })
+
   // One model request inside a turn: the effort it carried, then what it cost.
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined && e.effort !== undefined) {
@@ -433,15 +460,24 @@ export const register: Register = on => {
     const step = await stream.result
     const finishedAt = await $.clock.now()
     const usage = step?.usage ?? null
-    if (isMain && usage !== null && firstTokenAt !== null) {
+    if (usage !== null && firstTokenAt !== null) {
       // Decode speed only: first token → final message. TTFT and tool time are out.
       const decodeMs = Math.max(1, finishedAt - firstTokenAt)
-      await update(
-        $,
-        metrics,
-        previous => addMeter(previous, decodeMs, usage, finishedAt),
-        { lasts: 'transcript' },
-      )
+      if (isMain) {
+        await update(
+          $,
+          metrics,
+          previous => addMeter(previous, decodeMs, usage, finishedAt),
+          { lasts: 'transcript' },
+        )
+      } else {
+        await update(
+          $,
+          submetrics,
+          previous => addMeter(previous, decodeMs, usage, finishedAt),
+          { lasts: 'transcript' },
+        )
+      }
     }
 
     return step
@@ -454,6 +490,8 @@ export const register: Register = on => {
       await refreshModel($)
       await refreshContext($)
       await refreshBalance($)
+    } else {
+      await update($, agents, list => list.filter(id => id !== agentId))
     }
 
     return result
@@ -482,6 +520,8 @@ export const register: Register = on => {
   // The status line under the prompt, the lowest row a mod can draw.
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     const meter = await read($, metrics)
+    const subMeter = await read($, submetrics)
+    const activeAgents = await read($, agents)
     const contextMeter = await read($, context)
     const level = await read($, effort)
     const model = await read($, modelName)
@@ -489,19 +529,29 @@ export const register: Register = on => {
     const engine = await next(e)
     const { Box, Text } = $.ui.resolve(e)
 
-    const speed =
+    const speedValue =
       meter !== null && meter.decodeMs > 0
-        ? formatSpeed(meter.outputTokens / (meter.decodeMs / 1000))
-        : '—'
+        ? meter.outputTokens / (meter.decodeMs / 1000)
+        : 0
+    const speed =
+      meter !== null && meter.decodeMs > 0 ? formatSpeed(speedValue) : '—'
     const cacheRate =
       meter !== null && meter.promptTokens > 0
         ? meter.cacheReadTokens / meter.promptTokens
         : null
     const cache = cacheRate === null ? '—' : `${(cacheRate * 100).toFixed(2)}%`
+    const subSpeed =
+      subMeter !== null && subMeter.decodeMs > 0
+        ? formatSpeed(subMeter.outputTokens / (subMeter.decodeMs / 1000))
+        : null
+    const hasSubagents = activeAgents.length > 0 && subSpeed !== null
     const total = meter === null ? '—' : formatTokens(meter.outputTokens)
-    const isPriced = meter?.isPriced ?? true
-    const hasUsage = meter !== null
-    const cost = hasUsage && isPriced ? formatCny(meter.costCny) : '—'
+    const isPriced = (meter?.isPriced ?? true) && (subMeter?.isPriced ?? true)
+    const hasUsage = meter !== null || subMeter !== null
+    const cost =
+      hasUsage && isPriced
+        ? formatCny((meter?.costCny ?? 0) + (subMeter?.costCny ?? 0))
+        : '—'
     const walletText = wallet === null ? '—' : formatBalance(wallet)
 
     const tickNow = await read($, tick)
@@ -540,10 +590,9 @@ export const register: Register = on => {
     ]
     const percentText =
       contextMeter === null ? '' : ` ${contextMeter.percent.toFixed(2)}%`
+    const columns = e.props.columns > 0 ? e.props.columns : 80
     const barWidth =
-      contextMeter === null
-        ? 0
-        : Math.max(8, e.props.columns - percentText.length)
+      contextMeter === null ? 0 : Math.max(0, columns - percentText.length)
     const widths = segments.map(segment =>
       contextMeter === null || contextMeter.window <= 0
         ? 0
@@ -556,32 +605,61 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Box>
-          {engine}
-          <Text color="cyan">{model || '—'}</Text>
-          <Text dimColor> · 思考强度 </Text>
-          {animated ? (
-            effortSpans.map(span => (
-              <Text key={span.key} color={span.color}>
-                {span.char}
+        {/* Each metric is its own box, so wrapping happens only between
+            metrics (never mid-word or inside the animated effort word). */}
+        <Box flexWrap="wrap">
+          <Box>
+            {engine}
+            <Text color="cyan">{model || '—'}</Text>
+            <Text dimColor> · </Text>
+          </Box>
+          <Box>
+            <Text dimColor>思考强度 </Text>
+            {animated ? (
+              effortSpans.map(span => (
+                <Text key={span.key} color={span.color}>
+                  {span.char}
+                </Text>
+              ))
+            ) : (
+              <Text color={EFFORT_COLOR[level ?? ''] ?? 'gray'}>
+                {effortText}
               </Text>
-            ))
-          ) : (
-            <Text color={EFFORT_COLOR[level ?? ''] ?? 'gray'}>
-              {effortText}
-            </Text>
-          )}
-          <Text dimColor> · 输出 </Text>
-          <Text color="#22c55e">{speed}</Text>
-          <Text dimColor> token/s · 缓存命中 </Text>
-          <Text color={cacheHitColor(cacheRate)}>{cache}</Text>
-          <Text dimColor> · 费用 </Text>
-          <Text color="cyan">{cost}</Text>
-          <Text dimColor> · 余额 </Text>
-          <Text color="cyan">{walletText}</Text>
-          <Text dimColor> · 累计 </Text>
-          <Text color="cyan">{total}</Text>
-          <Text dimColor> token</Text>
+            )}
+            <Text dimColor> · </Text>
+          </Box>
+          <Box>
+            <Text dimColor>输出 </Text>
+            <Text color={speedColor(speedValue)}>{speed}</Text>
+            <Text dimColor> token/s · </Text>
+          </Box>
+          <Box>
+            <Text dimColor>缓存命中 </Text>
+            <Text color={cacheHitColor(cacheRate)}>{cache}</Text>
+            <Text dimColor> · </Text>
+          </Box>
+          {hasSubagents ? (
+            <Box>
+              <Text dimColor>子代理×{activeAgents.length} </Text>
+              <Text color="yellow">{subSpeed}</Text>
+              <Text dimColor> token/s · </Text>
+            </Box>
+          ) : null}
+          <Box>
+            <Text dimColor>费用 </Text>
+            <Text color="cyan">{cost}</Text>
+            <Text dimColor> · </Text>
+          </Box>
+          <Box>
+            <Text dimColor>余额 </Text>
+            <Text color="cyan">{walletText}</Text>
+            <Text dimColor> · </Text>
+          </Box>
+          <Box>
+            <Text dimColor>累计 </Text>
+            <Text color="cyan">{total}</Text>
+            <Text dimColor> token</Text>
+          </Box>
         </Box>
         {contextMeter !== null ? (
           <Box>

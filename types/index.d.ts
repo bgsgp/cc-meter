@@ -60,10 +60,12 @@ declare module 'claude-code' {
   interface PluginState {
     'status-meter': {
       metrics: Shaped<Meter | null>
+      submetrics: Shaped<Meter | null>
       context: Shaped<ContextMeter | null>
       effort: string | null
       model: string
       balance: Balance | null
+      agents: string[]
       tick: number
     }
   }
