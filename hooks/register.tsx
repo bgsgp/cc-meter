@@ -152,11 +152,11 @@ const RAINBOW = [
   '#c56cf0',
 ]
 
-/** 97+ green, 95–97 blue, 92–95 yellow, below red. */
+/** 97.5+ green, 95–97.5 blue, 92–95 yellow, below red. */
 function cacheHitColor(rate: number | null): string {
   if (rate === null) return 'gray'
   const percent = rate * 100
-  if (percent >= 97) return '#22c55e'
+  if (percent >= 97.5) return '#22c55e'
   if (percent >= 95) return '#3b82f6'
   if (percent >= 92) return '#eab308'
   return '#ef4444'

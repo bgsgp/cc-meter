@@ -12,7 +12,7 @@ It draws three rows under the prompt:
 
 - **Thinking effort** with per-level colors; `xhigh` and `max` animate. Tracks `/effort` changes and `CLAUDE_EFFORT`.
 - **Output speed** measured from first token to final message (decode speed only, excluding TTFT and tool time), shown in green with no numeric tiers.
-- **Cache hit rate** with thresholds: ≥97% green, ≥95% blue, ≥92% yellow, below red.
+- **Cache hit rate** with thresholds: ≥97.5% green, ≥95% blue, ≥92% yellow, below red.
 - **Cost** estimated from DeepSeek's official RMB rates (peak/off-peak aware). Displays `—` when a model has no rate table.
 - **Balance** fetched from `https://api.deepseek.com/user/balance` using `DEEPSEEK_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`). Skipped when no key is available or the key is `PROXY_MANAGED`.
 - **Context breakdown** folded from `/context` usage data, persisted in the transcript across sessions.
