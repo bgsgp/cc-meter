@@ -1,38 +1,44 @@
 # cc-meter
 
-A status-line meter plugin for the Claude Code function-hooks harness.
+[中文](README.md) | [English](README.en.md)
 
-It draws three rows under the prompt:
+为 Claude Code function-hooks 插件框架提供的状态栏计量插件。
 
-1. **Live metrics** — model, thinking effort, output speed (token/s), prompt-cache hit rate, session cost (CNY), DeepSeek wallet balance, cumulative output tokens.
-2. **Context window bar** — a colored bar showing how the context window is filled, with the used percentage.
-3. **Legend** — the color key for the bar: system prompt, user messages, skill listing, thinking, tool definitions, injected content, tool calls, replies.
+它会在提示符下方绘制三行内容：
 
-## Features
+1. **实时指标** — 模型、思考强度、输出速度（token/s）、缓存命中率、会话费用（CNY）、DeepSeek 钱包余额、累计输出 token。
+2. **上下文窗口条** — 用彩色进度条展示上下文窗口的占用情况与使用百分比。
+3. **图例** — 进度条的颜色说明：系统提示词、用户消息、技能注入、模型思考、工具定义、注入内容、工具调用、模型回复。
 
-- **Thinking effort** with per-level colors; `xhigh` and `max` animate. Tracks `/effort` changes and `CLAUDE_EFFORT`.
-- **Output speed** measured from first token to final message (decode speed only, excluding TTFT and tool time), shown in green with no numeric tiers.
-- **Cache hit rate** with thresholds: ≥97.5% green, ≥95% blue, ≥92% yellow, below red.
-- **Cost** estimated from DeepSeek's official RMB rates (peak/off-peak aware). Displays `—` when a model has no rate table.
-- **Balance** fetched from `https://api.deepseek.com/user/balance` using `DEEPSEEK_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`). Skipped when no key is available or the key is `PROXY_MANAGED`.
-- **Context breakdown** folded from `/context` usage data, persisted in the transcript across sessions.
+## 功能
 
-## Install
+- **思考强度**：每一档独立配色；`xhigh` 与 `max` 带动画。跟随 `/effort` 与 `CLAUDE_EFFORT` 实时变化。
+- **输出速度**：只统计解码阶段——从首 token 到最终回复，排除首字等待（TTFT）与工具耗时；固定绿色显示，无分级阈值。
+- **缓存命中率**：≥97.5% 绿、≥95% 蓝、≥92% 黄、低于 92% 红、无数据灰。
+- **费用**：按 DeepSeek 官方人民币价目表估算，自动区分北京时间工作日峰谷时段；模型不在价目表中时显示 `—`。
+- **余额**：通过 `DEEPSEEK_API_KEY`（或 `ANTHROPIC_AUTH_TOKEN`）查询 `https://api.deepseek.com/user/balance`。无密钥或密钥为 `PROXY_MANAGED` 时跳过。
+- **上下文分解**：从 `/context` 用量数据折叠而来，并随 transcript 持久化到后续会话。
 
-Install from npm into your plugins directory:
+## 安装
+
+从 npm 安装到你的插件目录：
 
 ```bash
 npm install @doghostzero/cc-meter
 ```
 
-Then load the package folder via `CLAUDE_CODE_PLUGIN_DIRS`, or point the directory loader at the directory containing `.claude-plugin/plugin.json`.
+然后通过 `CLAUDE_CODE_PLUGIN_DIRS` 加载该包目录，或让目录加载器指向包含 `.claude-plugin/plugin.json` 的目录。
 
-## Requirements
+## 运行要求
 
-- A Claude Code harness that supports function-hooks plugins (`claude-code` module with `ui.render` `StatusLine`).
-- For the balance reading: a DeepSeek API key in the environment.
-- For accurate cost: a model present in the built-in DeepSeek rate table (`deepseek-flash`, `deepseek-v4-flash`, `deepseek-v4-pro`, and related variants).
+- 支持 function-hooks 插件的 Claude Code 框架（提供 `ui.render` `StatusLine` 的 `claude-code` 模块）。
+- 显示余额需要环境中有 DeepSeek API 密钥。
+- 精确费用估算需要模型位于内置 DeepSeek 价目表中（`deepseek-flash`、`deepseek-v4-flash`、`deepseek-v4-pro` 及其相关变体）。
 
-## License
+## 网站
+
+GitHub Pages：<https://bgsgp.github.io/cc-meter/>
+
+## 许可证
 
 MIT
